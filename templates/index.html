@@ -53,6 +53,7 @@
     <h1 class="loading" id="connection-status">Connecting to sensors...</h1>
 
     <div class="container">
+        
         <div id="room1" class="room-box vacant">
             <h2>Room 1</h2>
             <span class="status-text">Loading...</span>
@@ -62,6 +63,12 @@
             <h2>Room 2</h2>
             <span class="status-text">Loading...</span>
         </div>
+
+        <h2>Camera Detection</h2>
+        <img src="/video" width="640">
+
+        <h2>Detected Objects</h2>
+        <div id="detections">Waiting for camera...</div>
     </div>
 
     <script>
@@ -104,6 +111,20 @@
         // 3. Run immediately on load, then loop every 2000 milliseconds (2 seconds)
         fetchSensorData();
         setInterval(fetchSensorData, 2000); 
+
+        function fetchDetections() {
+    fetch('/detections')
+        .then(response => response.json())
+        .then(data => {
+            const box = document.getElementById("detections")
+
+            if (!data.objects || data.objects.length === 0) {
+                box.textContent = "No objects detected"
+            } else {
+                box.textContent = "Detected: " + data.objects.join(", ")
+            }
+        })
+}
     </script>
 </body>
 </html>
