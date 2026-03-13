@@ -1,42 +1,49 @@
 import cv2
-from ultralytics import YOLO
-
-# load model
-model = YOLO("yolov8n.pt")
+import time
 
 # open webcam
 cap = cv2.VideoCapture(0)
 
-# store latest detections
-latest_detections = []
+# background subtractor
+fgbg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=50)
 
-def generate_frames():
-    global latest_detections
+# allow camera to stabilize
+time.sleep(5)
 
-    while True:
-        ret, frame = cap.read()
+while True:
+  ret, frame = cap.read()
+  if not ret:
+    continue
 
-        if not ret:
-            break
+  # resize for faster processing
+  frame = cv2.resize(frame, (640, 480))
 
-        results = model(frame, verbose=False)
+  # convert to grayscale
+  gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
-        labels = []
+  # apply background subtraction
+  mask = fgbg.apply(gray)
 
-        if results[0].boxes is not None:
-            for cls in results[0].boxes.cls:
-                labels.append(model.names[int(cls)])
+  # remove shadows
+  _, mask = cv2.threshold(mask, 250, 255, cv2.THRESH_BINARY)
 
-        latest_detections = list(set(labels))
+  # reduce noise
+  mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, None, iterations=2)
 
-        annotated_frame = results[0].plot()
+  # detect moving contours
+  contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-        ret, buffer = cv2.imencode('.jpg', annotated_frame)
-        frame = buffer.tobytes()
+  motion_detected = False
 
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+  for c in contours:
+    if cv2.contourArea(c) > 4000:   # ignore small movement
+      motion_detected = True
+      break
 
+  if motion_detected:
+    print("Motion detected")
+  else:
+    print("No motion")
 
-def get_detections():
-    return latest_detections
+  # reduce CPU usage
+  time.sleep(0.5)
