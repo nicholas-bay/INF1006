@@ -1,63 +1,68 @@
 import paho.mqtt.client as mqtt
-from gpiozero import DistanceSensor
-import RPi.GPIO as GPIO
-import time
+from flask import Flask, render_template, jsonify
+import threading
 import json
 
-# Ultrasonic sensor
-ultrasonic = DistanceSensor(echo=17, trigger=27)
+# Flask web server setup
+app = Flask(__name__)
 
-# PIR sensor
-PIR_PIN = 22
-GPIO.setmode(GPIO.BCM)
-GPIO.setup(PIR_PIN, GPIO.IN)
+# Global variable to store received messages
+received_data = []
 
-# MQTT setup
-broker = "172.20.10.2"
-port = 1883
-topic = "sensor/DR1"
+def on_message(client, userdata, msg):
 
-client = mqtt.Client()
-client.connect(broker, port, 60)
+    try:
+        payload = json.loads(msg.payload.decode())
 
-print("System starting...")
-print("Initializing PIR sensor (60 seconds)...")
-time.sleep(60)
+        motion = payload.get("motion", False)
+        ultrasonic = payload.get("ultrasonic", False)
+        person = payload.get("person", False)
 
-print("Sensors ready. Monitoring...")
+        if msg.topic == "sensor/DR1":
+            room_status["room1"] = person
 
-try:
-    while True:
+        elif msg.topic == "sensor/DR2":
+            room_status["room2"] = person
 
-        motion_detected = GPIO.input(PIR_PIN) == 1
+        print("Received:", payload)
+        print("Room status:", room_status)
 
-        try:
-            distance = ultrasonic.distance
-        except:
-            distance = None
+    except Exception as e:
+        print("Error decoding JSON:", e)
 
-        if distance is not None and distance <= 1:
-            ultrasonic_detected = distance < 0.3
-        else:
-            ultrasonic_detected = False
 
-        person_detected = motion_detected or ultrasonic_detected
+def run_mqtt():
 
-        # Publisher aligned with subscriber
-        message = json.dumps({
-            "person": person_detected
-        })
+    broker = "localhost"
 
-        client.publish(topic, message)
+    client = mqtt.Client()
+    client.connect(broker, 1883, 60)
 
-        print("Motion:", motion_detected)
-        print("Ultrasonic:", ultrasonic_detected)
-        print("Person detected:", person_detected)
-        print("Sent MQTT:", message)
-        print("--------------------------")
+    client.subscribe("sensor/DR1")
+    client.subscribe("sensor/DR2")
 
-        time.sleep(2)
+    client.on_message = on_message
 
-except KeyboardInterrupt:
-    print("Stopping program")
-    GPIO.cleanup()
+    client.loop_start()
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/get_data")
+def get_data():
+    return jsonify(room_status)
+
+
+def run_flask():
+    app.run(host="0.0.0.0", port=5001)
+
+
+if __name__ == "__main__":
+
+    mqtt_thread = threading.Thread(target=run_mqtt)
+    mqtt_thread.start()
+
+    run_flask()
