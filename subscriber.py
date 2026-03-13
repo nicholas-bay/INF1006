@@ -1,69 +1,63 @@
 import paho.mqtt.client as mqtt
-from flask import Flask, render_template, jsonify
-import threading
+from gpiozero import DistanceSensor
+import RPi.GPIO as GPIO
+import time
 import json
 
-# Flask web server setup
-app = Flask(__name__)
+# Ultrasonic sensor
+ultrasonic = DistanceSensor(echo=17, trigger=27)
 
-# Global variable to store received messages
-received_data = []
+# PIR sensor
+PIR_PIN = 22
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(PIR_PIN, GPIO.IN)
 
-# Define MQTT callback when a message is received
+# MQTT setup
+broker = "172.20.10.2"
+port = 1883
+topic = "sensor/DR1"
 
-latest_data = {
-    "ultrasonic": False,
-    "microphone": False,
-    "person": False
-}
+client = mqtt.Client()
+client.connect(broker, port, 60)
 
-def on_message(client, userdata, msg):
-    global latest_data
+print("System starting...")
+print("Initializing PIR sensor (60 seconds)...")
+time.sleep(60)
 
-    payload = json.loads(msg.payload.decode())
-    latest_data = payload
+print("Sensors ready. Monitoring...")
 
-    print("Received:", latest_data)
+try:
+    while True:
 
-# Function to run the MQTT client loop
-def run_mqtt():
-    broker = "localhost"  # Broker running on the same machine as Flask web server
-    client = mqtt.Client()
-    client.connect(broker, 1883, 60)
+        motion_detected = GPIO.input(PIR_PIN) == 1
 
-    # List of topics to subscribe to
-    topics = ["sensor/DR1", "sensor/DR2"]
+        try:
+            distance = ultrasonic.distance
+        except:
+            distance = None
 
-    # Subscribe to each topic
-    for topic in topics:
-        client.subscribe(topic)
-        print(f"Subscribed to {topic}")
+        if distance is not None and distance <= 1:
+            ultrasonic_detected = distance < 0.3
+        else:
+            ultrasonic_detected = False
 
-    # Set the message callback
-    client.on_message = on_message
+        person_detected = motion_detected or ultrasonic_detected
 
-    # Start the MQTT client loop to keep listening for messages
-    client.loop_start()
+        # Publisher aligned with subscriber
+        message = json.dumps({
+            "person": person_detected
+        })
 
-# Flask route to display the main page
-@app.route('/')
-def index():
-    return render_template('index.html', data=received_data)
+        client.publish(topic, message)
 
-# Flask route to serve received data as JSON
-@app.route('/get_data')
-def get_data():
-    return jsonify(latest_data)
+        print("Motion:", motion_detected)
+        print("Ultrasonic:", ultrasonic_detected)
+        print("Person detected:", person_detected)
+        print("Sent MQTT:", message)
+        print("--------------------------")
 
-# Run the Flask server in a separate thread
-def run_flask():
-    app.run(host='0.0.0.0', port=5001)
+        time.sleep(2)
 
-# Start MQTT and Flask in parallel
-if __name__ == "__main__":
-    # Start MQTT client in a separate thread
-    mqtt_thread = threading.Thread(target=run_mqtt)
-    mqtt_thread.start()
-
-    # Start Flask web server
-    run_flask()
+except KeyboardInterrupt:
+    print("Stopping program")
+    GPIO.cleanup()

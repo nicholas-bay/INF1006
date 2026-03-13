@@ -13,7 +13,7 @@
             flex-direction: column;
             align-items: center;
             margin-top: 50px;
-            background-color: #f4f4f9;
+            background: #f4f4f9;
         }
 
         .container {
@@ -42,11 +42,11 @@
         }
 
         .vacant {
-            background-color: #4CAF50;
+            background: #4CAF50;
         }
 
         .occupied {
-            background-color: #F44336;
+            background: #F44336;
         }
 
         .loading {
@@ -54,7 +54,6 @@
             font-style: italic;
         }
     </style>
-
 </head>
 
 <body>
@@ -82,7 +81,7 @@
             const room = document.getElementById(roomId);
             const text = room.querySelector(".status-text");
 
-            if (occupied === true) {
+            if (occupied) {
                 room.classList.remove("vacant");
                 room.classList.add("occupied");
                 text.textContent = "Occupied";
@@ -97,21 +96,24 @@
 
         function fetchSensorData() {
 
-            fetch('/get_data')
+            fetch("/get_data")
                 .then(response => response.json())
                 .then(data => {
 
                     document.getElementById("connection-status").style.display = "none";
 
-                    updateRoomUI("room1", data.room1);
-                    updateRoomUI("room2", data.room2);
+                    const room1 = data.room1 ?? false;
+                    const room2 = data.room2 ?? false;
+
+                    updateRoomUI("room1", room1);
+                    updateRoomUI("room2", room2);
 
                 })
                 .catch(error => {
 
-                    console.error("Error fetching sensor data:", error);
+                    console.error(error);
 
-                    document.getElementById("connection-status").textContent = "Connection lost.";
+                    document.getElementById("connection-status").textContent = "Connection lost";
                     document.getElementById("connection-status").style.display = "block";
 
                 });
