@@ -1,6 +1,7 @@
 import paho.mqtt.client as mqtt
 from flask import Flask, render_template, jsonify
 import threading
+import json
 
 # Flask web server setup
 app = Flask(__name__)
@@ -9,9 +10,20 @@ app = Flask(__name__)
 received_data = []
 
 # Define MQTT callback when a message is received
+
+latest_data = {
+    "ultrasonic": False,
+    "microphone": False,
+    "person": False
+}
+
 def on_message(client, userdata, msg):
-    print(f"Received from {msg.topic}: {msg.payload.decode()}")
-    received_data.append(f"{msg.topic}: {msg.payload.decode()}")  # Add topic and message to the list
+    global latest_data
+
+    payload = json.loads(msg.payload.decode())
+    latest_data = payload
+
+    print("Received:", latest_data)
 
 # Function to run the MQTT client loop
 def run_mqtt():
@@ -36,16 +48,16 @@ def run_mqtt():
 # Flask route to display the main page
 @app.route('/')
 def index():
-    return render_template('mqttTest.html', data=received_data)
+    return render_template('index.html', data=received_data)
 
 # Flask route to serve received data as JSON
 @app.route('/get_data')
 def get_data():
-    return jsonify(received_data)  # Return the list of received data as JSON
+    return jsonify(latest_data)
 
 # Run the Flask server in a separate thread
 def run_flask():
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=5001)
 
 # Start MQTT and Flask in parallel
 if __name__ == "__main__":

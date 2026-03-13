@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Room Vacancy Status</title>
+    <title>DR Hunter</title>
+
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -30,7 +32,7 @@
             border-radius: 12px;
             color: white;
             font-size: 1.2rem;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
             transition: background-color 0.3s ease;
         }
 
@@ -39,20 +41,28 @@
             font-size: 1.5rem;
         }
 
-        .vacant { background-color: #4CAF50; } /* Green */
-        .occupied { background-color: #F44336; } /* Red */
-        
+        .vacant {
+            background-color: #4CAF50;
+        }
+
+        .occupied {
+            background-color: #F44336;
+        }
+
         .loading {
             color: #666;
             font-style: italic;
         }
     </style>
+
 </head>
+
 <body>
 
-    <h1 class="loading" id="connection-status">Connecting to sensors...</h1>
+    <h1 class="loading" id="connection-status">Connecting to MQTT sensors...</h1>
 
     <div class="container">
+
         <div id="room1" class="room-box vacant">
             <h2>Room 1</h2>
             <span class="status-text">Loading...</span>
@@ -62,48 +72,57 @@
             <h2>Room 2</h2>
             <span class="status-text">Loading...</span>
         </div>
+
     </div>
 
     <script>
-        // 1. Reusable function to change the colors based on the string
-        function updateRoomUI(roomId, detectedString) {
-            const roomElement = document.getElementById(roomId);
-            const statusText = roomElement.querySelector('.status-text');
-            const status = detectedString.toLowerCase();
 
-            if (status === 'occupied') {
-                roomElement.classList.remove('vacant');
-                roomElement.classList.add('occupied');
-                statusText.textContent = 'Occupied';
-            } else {
-                roomElement.classList.remove('occupied');
-                roomElement.classList.add('vacant');
-                statusText.textContent = 'Vacant';
+        function updateRoomUI(roomId, occupied) {
+
+            const room = document.getElementById(roomId);
+            const text = room.querySelector(".status-text");
+
+            if (occupied === true) {
+                room.classList.remove("vacant");
+                room.classList.add("occupied");
+                text.textContent = "Occupied";
             }
+            else {
+                room.classList.remove("occupied");
+                room.classList.add("vacant");
+                text.textContent = "Vacant";
+            }
+
         }
 
-        // 2. Function to ask Flask for the latest sensor data
         function fetchSensorData() {
-            fetch('/status')
+
+            fetch('/get_data')
                 .then(response => response.json())
                 .then(data => {
-                    // Hide the loading text once connected
-                    document.getElementById('connection-status').style.display = 'none';
-                    
-                    // Update both rooms with the strings returned from Python
-                    updateRoomUI('room1', data.room1);
-                    updateRoomUI('room2', data.room2);
+
+                    document.getElementById("connection-status").style.display = "none";
+
+                    updateRoomUI("room1", data.room1);
+                    updateRoomUI("room2", data.room2);
+
                 })
                 .catch(error => {
-                    console.error('Error fetching sensor data:', error);
-                    document.getElementById('connection-status').textContent = "Connection lost.";
-                    document.getElementById('connection-status').style.display = 'block';
+
+                    console.error("Error fetching sensor data:", error);
+
+                    document.getElementById("connection-status").textContent = "Connection lost.";
+                    document.getElementById("connection-status").style.display = "block";
+
                 });
+
         }
 
-        // 3. Run immediately on load, then loop every 2000 milliseconds (2 seconds)
         fetchSensorData();
-        setInterval(fetchSensorData, 2000); 
+        setInterval(fetchSensorData, 2000);
+
     </script>
+
 </body>
+
 </html>
