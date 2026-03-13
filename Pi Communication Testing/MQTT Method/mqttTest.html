@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MQTT Data Viewer</title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        // Function to fetch and update the data
+        function updateData() {
+            $.get('/get_data', function(data) {
+                // Clear the current list and append new data
+                $('#data-list').empty();
+                data.forEach(function(item) {
+                    $('#data-list').append('<li>' + item + '</li>');
+                });
+            });
+        }
+
+        // Update the data every 2 seconds
+        setInterval(updateData, 2000);
+    </script>
+</head>
+<body>
+    <h1>Received Sensor Data</h1>
+    <ul id="data-list">
+        <!-- Data will be dynamically inserted here -->
+    </ul>
+</body>
+</html>
