@@ -26,7 +26,7 @@ try:
         print(f"Microphone Sensor: {'Detected' if microphone_detected else 'Not Detected'}")
         print("-----------------------------")
 
-        sleep(0.1)
+        sleep(2)
 
 except KeyboardInterrupt:
     GPIO.cleanup()
