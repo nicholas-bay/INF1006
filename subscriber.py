@@ -3,19 +3,21 @@ from flask import Flask, render_template, jsonify
 import threading
 import json
 
-# Flask web server setup
 app = Flask(__name__)
 
-# Global variable to store received messages
-received_data = []
+# Global room state
+room_status = {
+    "room1": False,
+    "room2": False
+}
 
 def on_message(client, userdata, msg):
+
+    global room_status
 
     try:
         payload = json.loads(msg.payload.decode())
 
-        motion = payload.get("motion", False)
-        ultrasonic = payload.get("ultrasonic", False)
         person = payload.get("person", False)
 
         if msg.topic == "sensor/DR1":
@@ -35,7 +37,7 @@ def run_mqtt():
 
     broker = "localhost"
 
-    client = mqtt.Client()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.connect(broker, 1883, 60)
 
     client.subscribe("sensor/DR1")
