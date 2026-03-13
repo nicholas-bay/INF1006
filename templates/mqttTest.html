@@ -12,7 +12,7 @@
                 // Clear the current list and append new data
                 $('#data-list').empty();
                 data.forEach(function(item) {
-                    $('#data-list').append('<li>' + item + '</li>');
+                    $('#data-list').append($('<li>').text(item));
                 });
             });
         }
