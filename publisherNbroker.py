@@ -2,103 +2,76 @@ import paho.mqtt.client as mqtt
 from gpiozero import DistanceSensor
 import RPi.GPIO as GPIO
 import time
-import json
 import cv2
 
-# --- Initialize Camera ---
-cap = cv2.VideoCapture(0)
-fgbg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=50)
-time.sleep(2) # allow camera to stabilize
-
-# --- Initialize Hardware Sensors ---
-ultrasonic = DistanceSensor(echo=17, trigger=27)
-
+ULTRASONIC_TRIGGER_PIN = 27
+ULTRASONIC_ECHO_PIN = 17
 PIR_PIN = 22
-GPIO.setmode(GPIO.BCM)
-GPIO.setup(PIR_PIN, GPIO.IN)
 
-# --- Initialize MQTT ---
-broker = "172.20.10.2"
+ULTRASONIC_DISTANCE = 0.3
+
+PUBLISH_WINDOW_TIME_SEC = 30
+
+broker = "192.168.1.2" # subscriber IP
 port = 1883
 topic = "sensor/DR1"
-
-client = mqtt.Client()
+client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 client.connect(broker, port, 60)
 
-print("System starting...")
-print("Initializing PIR sensor (60 seconds)...")
-time.sleep(60)
+ultrasonic = DistanceSensor(echo=ULTRASONIC_ECHO_PIN, trigger=ULTRASONIC_TRIGGER_PIN)
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(PIR_PIN, GPIO.IN)
+cap = cv2.VideoCapture(0)
+fgbg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=50)
 
-print("Sensors ready. Monitoring...")
-
-# Use a timer to control MQTT publishing without freezing the camera
-last_publish_time = time.time()
-
+window_start = time.time()
+person_detected_count = 0
 try:
     while True:
-        # 1. PIR Motion Logic
         pir_detected = GPIO.input(PIR_PIN) == 1
-
-        # 2. Ultrasonic Distance Logic
         try:
             distance = ultrasonic.distance
         except Exception:
             distance = None
-
         ultrasonic_detected = False
-        if distance is not None and distance <= 1:
-            ultrasonic_detected = distance < 0.3
-
-        # 3. Camera Motion Logic
+        if distance is not None and distance < ULTRASONIC_DISTANCE:
+            ultrasonic_detected = True
         ret, frame = cap.read()
-        if not ret:
-            continue
-
-        # Resize and process frame
-        frame = cv2.resize(frame, (640, 480))
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        mask = fgbg.apply(gray)
-        _, mask = cv2.threshold(mask, 250, 255, cv2.THRESH_BINARY)
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, None, iterations=2)
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
         camera_detected = False
-        for c in contours:
-            if cv2.contourArea(c) > 4000:   # ignore small movement
-                camera_detected = True
-                break
+        if ret:
+            frame = cv2.resize(frame, (640, 480))
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            mask = fgbg.apply(gray)
+            _, mask = cv2.threshold(mask, 250, 255, cv2.THRESH_BINARY)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, None, iterations=2)
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            for c in contours:
+                if cv2.contourArea(c) > 4000:
+                    camera_detected = True
+                    break
+        
+        person_detected = pir_detected or ultrasonic_detected or camera_detected
+        if person_detected:
+            person_detected_count += 1
 
-        # 4. Overall Occupancy Logic
-        # Now we check if ANY of the three sensors detected something
-        person_detected = pir_detected or camera_detected or ultrasonic_detected
-
-        # 5. MQTT Publishing (throttled to roughly every 2 seconds)
         current_time = time.time()
-        if current_time - last_publish_time >= 2.0:
-            message = json.dumps({
-                "pir_motion": pir_detected,
-                "camera_motion": camera_detected,
-                "ultrasonic": ultrasonic_detected,
-                "person": person_detected
-            })
+        print(
+            f"PIR: {pir_detected} | "
+            f"Camera: {camera_detected} | "
+            f"Ultrasonic: {ultrasonic_detected} | "
+            f"Count: {person_detected_count} ({int(current_time - window_start)}s)"
+        )
 
-            client.publish(topic, message)
-            last_publish_time = current_time
-
-            # Local debug output
-            print(f"PIR: {pir_detected} | Cam: {camera_detected} | Ultra: {ultrasonic_detected}")
-            print(f"Person detected: {person_detected}")
-            print(f"Sent MQTT: {message}")
-            print("-" * 30)
-
-        # A very tiny sleep just to prevent the CPU from maxing out at 100%
-        time.sleep(0.05)
-
+        if current_time - window_start >= PUBLISH_WINDOW_TIME_SEC:
+            payload = True if person_detected_count > 0 else False
+            client.publish(topic, payload)
+            print(f"\nPublished -> {payload} ")
+            window_start = current_time
+            person_detected_count = 0
+        time.sleep(0.1)
 except KeyboardInterrupt:
-    print("\nStopping program")
-
+    print("\nStopping publisher...")
 finally:
-    # This block ensures everything shuts down safely even if the program crashes
     cap.release()
     cv2.destroyAllWindows()
     GPIO.cleanup()
